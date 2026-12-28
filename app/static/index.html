@@ -1,801 +1,865 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RF Jamming Signal Analyzer</title>
+  <title>RF Jamming Analyzer — Spectrum Intelligence Platform</title>
+  <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
+  <script defer src="/static/vendor/katex/katex.min.js"></script>
+  <script defer src="/static/vendor/katex/auto-render.min.js"></script>
+  <script src="/static/vendor/plotly/plotly.min.js"></script>
   <style>
     :root {
-      --bg: #f4f6f8;
+      --bg: #f8f9fa;
       --surface: #ffffff;
-      --border: #d5dce4;
-      --border-strong: #b4c0ce;
-      --ink: #111827;
-      --muted: #4b5563;
-      --subtle: #6b7280;
-      --primary: #1d4ed8;
-      --primary-hover: #1e40af;
-      --good: #15803d;
-      --good-bg: #f0fdf4;
-      --bad: #b91c1c;
-      --bad-bg: #fef2f2;
-      --mono: "Consolas", "SFMono-Regular", Menlo, monospace;
+      --surface-subtle: #f1f3f4;
+      --border: #dadce0;
+      --border-soft: #e8eaed;
+      --ink: #202124;
+      --muted: #5f6368;
+      --subtle: #80868b;
+      --primary: #1a73e8;
+      --primary-hover: #1557b0;
+      --primary-soft: #e8f0fe;
+      --good: #1e8e3e;
+      --good-soft: #e6f4ea;
+      --warn: #e37400;
+      --warn-soft: #fef7e0;
+      --bad: #d93025;
+      --bad-soft: #fce8e6;
+      --accent: #7627bb;
+      --canvas-bg: #ffffff;
+      --canvas-grid: #e8eaed;
+      --canvas-axis: #bdc1c6;
+      --canvas-text: #5f6368;
+      --shadow-1: 0 1px 2px 0 rgba(60, 64, 67, 0.14), 0 1px 3px 1px rgba(60, 64, 67, 0.08);
+      --shadow-2: 0 2px 6px 2px rgba(60, 64, 67, 0.12);
+      --radius: 10px;
+      --mono: "Roboto Mono", "Consolas", monospace;
     }
+
+    html[data-theme="dark"] {
+      --bg: #0f1117;
+      --surface: #171b24;
+      --surface-subtle: #1f2532;
+      --border: #2d3546;
+      --border-soft: #252c3b;
+      --ink: #e8eaed;
+      --muted: #bdc1c6;
+      --subtle: #9aa0a6;
+      --primary: #8ab4f8;
+      --primary-hover: #aecbfa;
+      --primary-soft: rgba(138, 180, 248, 0.14);
+      --good: #81c995;
+      --good-soft: rgba(129, 201, 149, 0.14);
+      --warn: #fdd663;
+      --warn-soft: rgba(253, 214, 99, 0.14);
+      --bad: #f28b82;
+      --bad-soft: rgba(242, 139, 130, 0.14);
+      --accent: #c58af9;
+      --canvas-bg: #11151f;
+      --canvas-grid: #232a39;
+      --canvas-axis: #3b4459;
+      --canvas-text: #9aa0a6;
+      --shadow-1: 0 1px 3px rgba(0, 0, 0, 0.35);
+      --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.45);
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: "Google Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--ink);
-      font-size: 13px;
-      line-height: 1.4;
+      font-size: 13.5px;
+      line-height: 1.5;
+      font-variant-numeric: tabular-nums;
+      transition: background-color 0.18s ease, color 0.18s ease;
     }
-    .topbar {
+
+    .katex { font-size: 0.96em; }
+    .katex-display { margin: 0.4em 0; overflow-x: auto; overflow-y: hidden; }
+
+    /* Top App Bar (Google Cloud Console Style) */
+    .app-bar {
+      height: 56px;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
-      padding: 8px 16px;
+      padding: 0 20px;
       display: flex;
-      justify-content: space-between;
       align-items: center;
+      justify-content: space-between;
       gap: 12px;
-      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 70;
     }
-    .topbar h1 { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
-    .topbar .subtitle { font-size: 11.5px; color: var(--subtle); }
-    .run-meta {
-      font-family: var(--mono);
-      font-size: 11.5px;
-      color: var(--muted);
-      background: #f8fafc;
-      border: 1px solid var(--border);
-      padding: 4px 9px;
-      border-radius: 4px;
+    .bar-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .menu-btn {
+      display: none; border: 1px solid var(--border); background: var(--surface);
+      color: var(--ink); border-radius: 6px; padding: 5px 9px; cursor: pointer; font-size: 15px;
     }
+    .logo-badge {
+      width: 32px; height: 32px; border-radius: 8px;
+      background: var(--primary); color: #ffffff;
+      display: grid; place-items: center; font-weight: 700; font-size: 12px; flex-shrink: 0;
+    }
+    html[data-theme="dark"] .logo-badge { color: #0f1117; }
+    .app-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+    .app-sub { font-size: 11px; color: var(--subtle); white-space: nowrap; }
 
-    .workspace {
-      width: 100%;
-      display: grid;
-      grid-template-columns: 290px 1fr;
-      gap: 12px;
-      padding: 12px 16px;
-      align-items: start;
+    .bar-center { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--surface-subtle); color: var(--muted); border: 1px solid var(--border);
     }
-    @media (max-width: 1080px) { .workspace { grid-template-columns: 1fr; } }
+    .status-pill.clean { background: var(--primary-soft); color: var(--primary); border-color: transparent; }
+    .status-pill.warning { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+    .status-pill.jammed { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
+    .status-pill.ready { background: var(--good-soft); color: var(--good); border-color: transparent; }
+    .status-pill.hil { background: rgba(118, 39, 187, 0.12); color: var(--accent); border-color: transparent; }
 
-    .sidebar-stack { display: flex; flex-direction: column; gap: 10px; }
-    .main-stack { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .spinner {
+      width: 12px; height: 12px; border: 2px solid var(--border);
+      border-top-color: var(--primary); border-radius: 50%;
+      animation: spin 0.7s linear infinite; display: none;
+    }
+    .spinner.active { display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
 
-    .panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      padding: 10px 12px;
-    }
-    .panel-title {
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--muted);
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 5px;
-      margin-bottom: 8px;
-    }
+    .bar-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 
-    .seg-control {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      border: 1px solid var(--border-strong);
-      border-radius: 4px;
-      overflow: hidden;
-      margin-bottom: 8px;
-    }
-    .seg-btn {
-      padding: 5px 8px;
-      text-align: center;
-      font-size: 12px;
-      font-weight: 600;
-      background: var(--surface);
-      color: var(--muted);
-      cursor: pointer;
-      border: none;
-    }
-    .seg-btn.active { background: var(--primary); color: #ffffff; }
-
-    label {
-      display: block;
-      font-size: 11.5px;
-      font-weight: 600;
-      color: var(--muted);
-      margin-top: 7px;
-      margin-bottom: 3px;
-    }
-    .slider-head { display: flex; justify-content: space-between; font-family: var(--mono); }
-    select, input[type="number"] {
-      width: 100%;
-      background: #ffffff;
-      color: var(--ink);
-      border: 1px solid var(--border-strong);
-      border-radius: 4px;
-      padding: 5px 7px;
-      font-size: 12.5px;
-    }
-    input[type="range"] { width: 100%; accent-color: var(--primary); cursor: pointer; }
+    /* Material Buttons */
     .btn {
-      width: 100%;
-      margin-top: 10px;
-      padding: 8px 10px;
-      border-radius: 4px;
-      border: 1px solid var(--primary);
-      background: var(--primary);
-      color: #ffffff;
-      font-weight: 600;
-      font-size: 12.5px;
-      cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 7px 14px; border-radius: 6px; font-size: 12.5px; font-weight: 600;
+      cursor: pointer; border: 1px solid var(--border); background: var(--surface);
+      color: var(--ink); transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      white-space: nowrap;
     }
-    .btn:hover { background: var(--primary-hover); }
-    .btn-outline {
-      background: #ffffff;
-      color: var(--ink);
-      border-color: var(--border-strong);
-      margin-top: 6px;
-    }
-    .btn-outline:hover { background: #f3f4f6; }
+    .btn:hover { background: var(--surface-subtle); }
+    .btn-primary { background: var(--primary); color: #ffffff; border-color: var(--primary); }
+    html[data-theme="dark"] .btn-primary { color: #0f1117; }
+    .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+    .btn-soft { background: var(--primary-soft); color: var(--primary); border-color: transparent; }
+    .btn-soft:hover { filter: brightness(0.96); }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+    .btn-active { background: var(--primary); color: #ffffff; border-color: var(--primary); }
+    html[data-theme="dark"] .btn-active { color: #0f1117; }
 
-    .kpi-strip {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 10px;
+    /* Layout Shell: Left Nav Sidebar + Main Content */
+    .shell { display: flex; min-height: calc(100vh - 56px); }
+    .nav-drawer {
+      width: 244px; flex-shrink: 0;
+      background: var(--surface); border-right: 1px solid var(--border);
+      padding: 14px 10px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 16px;
     }
-    @media (max-width: 1100px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
-    .kpi {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      padding: 8px 12px;
+    .nav-section-lbl {
+      font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--subtle); padding: 4px 12px 6px;
     }
-    .kpi.alert-h1 { background: var(--bad-bg); border-color: #fecaca; }
-    .kpi.alert-h0 { background: var(--good-bg); border-color: #bbf7d0; }
-    .kpi .label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: var(--subtle); }
-    .kpi .value { font-size: 14px; font-weight: 700; margin-top: 2px; }
-    .kpi .note { font-size: 11px; color: var(--muted); margin-top: 2px; font-family: var(--mono); }
-    .txt-good { color: var(--good); }
-    .txt-bad { color: var(--bad); }
+    .nav-item {
+      width: 100%; display: flex; align-items: center; gap: 10px;
+      padding: 9px 12px; border: none; border-radius: 8px;
+      background: transparent; color: var(--muted); font-size: 13px; font-weight: 500;
+      cursor: pointer; text-align: left; margin-bottom: 2px;
+      transition: background-color 0.14s ease, color 0.14s ease;
+    }
+    .nav-item:hover { background: var(--surface-subtle); color: var(--ink); }
+    .nav-item.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+    .nav-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.55; flex-shrink: 0; }
+    .nav-item.active .nav-dot { opacity: 1; }
 
-    /* Top 3-column wide spectral/temporal plots */
-    .plots-3col {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
+    .sidebar-summary {
+      background: var(--surface-subtle); border: 1px solid var(--border-soft);
+      border-radius: 8px; padding: 10px 12px; font-size: 11.5px;
     }
-    @media (max-width: 1240px) { .plots-3col { grid-template-columns: 1fr; } }
+    .sidebar-summary .ss-row { display: flex; justify-content: space-between; padding: 3px 0; color: var(--muted); }
+    .sidebar-summary strong { color: var(--ink); font-family: var(--mono); font-size: 11px; }
 
-    .plot-card {
-      padding: 10px 12px;
-      display: flex;
-      flex-direction: column;
+    .main-content {
+      flex: 1; min-width: 0;
+      padding: 20px 24px 36px;
+      max-width: 1620px;
     }
-    .plot-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      margin-bottom: 6px;
-      gap: 6px;
-    }
-    .plot-head h3 { font-size: 12.5px; font-weight: 700; color: var(--ink); }
-    .plot-head span { font-size: 10.5px; color: var(--subtle); font-family: var(--mono); }
-    .canvas-wrap {
-      width: 100%;
-      height: 255px;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      overflow: hidden;
-      background: #ffffff;
-    }
-    canvas { width: 100%; height: 100%; display: block; }
-
-    /* Bottom 3-column diagnostic strip: Square IQ + ML Probs + Features */
-    .bottom-3col {
-      display: grid;
-      grid-template-columns: 280px 0.95fr 1.35fr;
-      gap: 12px;
-      align-items: stretch;
-    }
-    @media (max-width: 1280px) { .bottom-3col { grid-template-columns: 1fr; } }
-
-    .iq-wrap {
-      width: 100%;
-      height: 245px;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      overflow: hidden;
-      background: #ffffff;
+    @media (max-width: 960px) {
+      .menu-btn { display: inline-flex; }
+      .nav-drawer {
+        position: fixed; left: -260px; top: 56px; bottom: 0; z-index: 65;
+        transition: left 0.2s ease; box-shadow: var(--shadow-2);
+      }
+      .nav-drawer.open { left: 0; }
+      .main-content { padding: 16px; }
     }
 
-    .prob-row {
-      display: grid;
-      grid-template-columns: 136px 1fr 46px;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 6px;
-      font-size: 11.5px;
-    }
-    .bar-track {
-      height: 10px;
-      background: #eef2f7;
-      border: 1px solid var(--border);
-      border-radius: 3px;
-      overflow: hidden;
-    }
-    .bar-fill { height: 100%; background: var(--primary); }
-    .bar-fill.top { background: #0f766e; }
+    .page-view { display: none; flex-direction: column; gap: 16px; }
+    .page-view.active { display: flex; }
 
-    .det-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-    }
-    .det-cell {
-      background: #f8fafc;
-      border: 1px solid #e5e7eb;
-      border-radius: 4px;
-      padding: 6px 8px;
-    }
-    .det-cell .dk { font-size: 10.5px; color: var(--subtle); }
-    .det-cell .dv { font-family: var(--mono); font-size: 12.5px; font-weight: 700; margin-top: 1px; }
+    .page-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+    .page-header h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.015em; }
+    .page-header p { font-size: 13px; color: var(--muted); margin-top: 2px; }
 
-    .trace-panel { flex: 1; display: flex; flex-direction: column; }
-    .trace-item {
-      font-size: 11.5px;
-      font-family: var(--mono);
-      background: #f8fafc;
-      border-left: 3px solid var(--primary);
-      padding: 6px 8px;
-      margin-bottom: 6px;
-      word-break: break-word;
+    /* Cards & Grids */
+    .card {
+      background: var(--surface); border: 1px solid var(--border-soft);
+      border-radius: var(--radius); padding: 16px 18px;
+      box-shadow: var(--shadow-1);
+    }
+    .card-header {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+      margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border-soft);
+    }
+    .card-title { font-size: 14px; font-weight: 600; color: var(--ink); }
+    .card-subtitle { font-size: 12px; color: var(--subtle); }
+
+    .grid-6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .grid-sidebar-main { display: grid; grid-template-columns: 310px 1fr; gap: 16px; align-items: start; }
+    @media (max-width: 1280px) { .grid-6 { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 1080px) { .grid-sidebar-main, .grid-4, .grid-3, .grid-2 { grid-template-columns: 1fr; } }
+    @media (max-width: 640px) { .grid-6 { grid-template-columns: 1fr 1fr; } }
+
+    .metric-card {
+      background: var(--surface); border: 1px solid var(--border-soft);
+      border-radius: var(--radius); padding: 13px 15px; box-shadow: var(--shadow-1);
+      border-top: 3px solid var(--border);
+    }
+    .metric-card.blue { border-top-color: var(--primary); }
+    .metric-card.green { border-top-color: var(--good); }
+    .metric-card.orange { border-top-color: var(--warn); }
+    .metric-card.red { border-top-color: var(--bad); }
+    .metric-lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--subtle); }
+    .metric-val { font-size: 16px; font-weight: 600; margin-top: 4px; color: var(--ink); }
+    .metric-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+    .txt-blue { color: var(--primary); } .txt-green { color: var(--good); } .txt-orange { color: var(--warn); } .txt-red { color: var(--bad); }
+
+    /* Form Controls */
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; align-items: end; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; color: var(--muted); }
+    .val-chip { font-family: var(--mono); font-size: 11.5px; font-weight: 600; color: var(--primary); background: var(--primary-soft); padding: 1px 7px; border-radius: 4px; }
+    select, input[type="number"] {
+      width: 100%; background: var(--surface); color: var(--ink);
+      border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 13px;
+    }
+    select:focus, input[type="number"]:focus { outline: none; border-color: var(--primary); }
+    input[type="range"] { width: 100%; accent-color: var(--primary); cursor: pointer; }
+
+    .seg { display: inline-flex; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 7px; padding: 2px; }
+    .seg button {
+      border: none; background: transparent; color: var(--muted); padding: 5px 12px;
+      font-size: 12px; font-weight: 600; border-radius: 5px; cursor: pointer;
+    }
+    .seg button.active { background: var(--surface); color: var(--primary); box-shadow: 0 1px 2px rgba(0,0,0,0.1); }
+
+    .chip-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .chip {
+      padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer;
+    }
+    .chip:hover { border-color: var(--primary); color: var(--primary); }
+    .chip.active { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+
+    .chk-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--surface-subtle); color: var(--muted); font-size: 12px; cursor: pointer;
+    }
+    .chk-pill input { accent-color: var(--primary); cursor: pointer; }
+
+    /* Plot Containers */
+    .plot-3d-lg { width: 100%; height: 470px; border: 1px solid var(--border-soft); border-radius: 8px; overflow: hidden; background: var(--canvas-bg); }
+    .plot-md { width: 100%; height: 340px; border: 1px solid var(--border-soft); border-radius: 8px; overflow: hidden; background: var(--canvas-bg); }
+    .canvas-box { width: 100%; height: 255px; border: 1px solid var(--border-soft); border-radius: 8px; overflow: hidden; background: var(--canvas-bg); position: relative; }
+    .canvas-box.tall { height: 325px; }
+    canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+    .hover-tip {
+      position: absolute; top: 8px; right: 10px;
+      background: rgba(32, 33, 36, 0.90); color: #ffffff;
+      font-family: var(--mono); font-size: 11px; padding: 3px 8px; border-radius: 5px;
+      pointer-events: none; display: none;
     }
 
-    table.metrics {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 11.5px;
+    /* Tables & Progress */
+    table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    table.data-table th, table.data-table td {
+      padding: 8px 10px; border-bottom: 1px solid var(--border-soft); text-align: left; vertical-align: middle;
     }
-    table.metrics th, table.metrics td {
-      padding: 4px 5px;
-      border-bottom: 1px solid #edf1f5;
-      text-align: left;
+    table.data-table th { font-size: 11px; text-transform: uppercase; color: var(--subtle); font-weight: 600; }
+    table.data-table td.num { font-family: var(--mono); text-align: right; font-weight: 500; }
+    table.data-table tbody tr:hover { background: var(--surface-subtle); }
+
+    .prob-row { display: grid; grid-template-columns: 148px 1fr 52px; align-items: center; gap: 10px; margin-bottom: 7px; font-size: 12px; }
+    .bar-track { height: 8px; background: var(--surface-subtle); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--primary); border-radius: 999px; transition: width 0.2s ease; }
+    .bar-fill.hit { background: var(--good); }
+    .bar-fill.warn { background: var(--warn); }
+    .bar-fill.bad { background: var(--bad); }
+
+    /* Features & Tree */
+    .feat-card { background: var(--surface-subtle); border: 1px solid var(--border-soft); border-radius: 8px; padding: 12px 14px; }
+    .feat-card h4 { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--primary); margin-bottom: 8px; }
+    .f-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px dashed var(--border); font-size: 12px; }
+    .f-row:last-child { border-bottom: none; }
+    .f-val { font-family: var(--mono); font-weight: 600; color: var(--ink); }
+
+    .tree-step {
+      display: grid; grid-template-columns: 1fr auto 112px; gap: 10px; align-items: center;
+      padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-soft);
+      background: var(--surface-subtle); margin-bottom: 7px;
     }
-    table.metrics th {
-      color: var(--subtle);
-      font-weight: 600;
-      font-size: 10.5px;
-      text-transform: uppercase;
+    .tree-step.matched { background: var(--good-soft); border-color: var(--good); }
+    .tree-step.passed { border-left: 3px solid var(--primary); }
+    .tree-step.skipped { opacity: 0.58; }
+    .badge { font-family: var(--mono); font-size: 10.5px; font-weight: 600; padding: 2px 8px; border-radius: 4px; background: var(--surface); border: 1px solid var(--border); }
+    .badge.matched { background: var(--good); color: #fff; border-color: transparent; }
+    .badge.passed { color: var(--primary); border-color: var(--primary); }
+
+    .trace-item { font-size: 12px; background: var(--surface-subtle); border-left: 3px solid var(--primary); padding: 7px 10px; border-radius: 0 6px 6px 0; margin-bottom: 6px; }
+
+    /* Expandable Technical Details */
+    details.tech-box {
+      background: var(--surface); border: 1px solid var(--border-soft); border-radius: var(--radius);
+      padding: 12px 16px; box-shadow: var(--shadow-1);
     }
-    table.metrics td.num {
-      font-family: var(--mono);
-      font-weight: 600;
-      text-align: right;
-      padding-right: 10px;
+    details.tech-box summary {
+      cursor: pointer; font-weight: 600; font-size: 13px; color: var(--primary);
+      list-style: none; display: flex; align-items: center; justify-content: space-between;
+    }
+    details.tech-box[open] summary { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border-soft); }
+
+    .interp-box {
+      background: var(--primary-soft); border-left: 3px solid var(--primary);
+      padding: 12px 14px; border-radius: 0 8px 8px 0; font-size: 13px; color: var(--ink);
+    }
+    .error-banner {
+      display: none; background: var(--bad-soft); border: 1px solid var(--bad);
+      color: var(--bad); padding: 10px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 500;
     }
 
-    #errMsg {
-      display: none;
-      margin-top: 8px;
-      padding: 7px;
-      border-radius: 4px;
-      background: var(--bad-bg);
-      border: 1px solid #fecaca;
-      color: var(--bad);
-      font-size: 11.5px;
-    }
+    /* Figures & Lightbox */
+    .fig-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+    .fig-card { background: var(--surface); border: 1px solid var(--border-soft); border-radius: 8px; overflow: hidden; cursor: pointer; box-shadow: var(--shadow-1); }
+    .fig-card:hover { border-color: var(--primary); }
+    .fig-card img { width: 100%; height: 200px; object-fit: contain; background: #fff; display: block; border-bottom: 1px solid var(--border-soft); }
+    .fig-meta { padding: 10px 12px; }
+    .fig-meta h4 { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+    .fig-meta p { font-size: 11.5px; color: var(--muted); }
+
+    .modal { display: none; position: fixed; inset: 0; background: rgba(15, 17, 23, 0.82); z-index: 100; align-items: center; justify-content: center; padding: 20px; }
+    .modal.open { display: flex; }
+    .modal-inner { background: var(--surface); border-radius: 10px; max-width: 1080px; max-height: 92vh; overflow: auto; padding: 16px; text-align: center; }
+    .modal-inner img { max-width: 100%; max-height: 75vh; background: #fff; border-radius: 6px; }
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <div>
-      <h1>RF Jamming Detection &amp; Classification Analyzer</h1>
-      <div class="subtitle">Single-Iteration DSP &amp; Statistical Diagnostics (Time, Welch PSD, STFT, I/Q Phase-Plane, HOS)</div>
+  <header class="app-bar">
+    <div class="bar-left">
+      <button class="menu-btn" onclick="document.getElementById('navDrawer').classList.toggle('open')">☰</button>
+      <div class="logo-badge">RF</div>
+      <div>
+        <div class="app-title">RF Jamming Analyzer</div>
+        <div class="app-sub">Signal Processing &amp; Statistical Classification Platform</div>
+      </div>
     </div>
-    <div class="run-meta" id="runMeta">Ready</div>
+
+    <div class="bar-center">
+      <div class="spinner" id="loadSpinner" title="Analyzing signal frame..."></div>
+      <span class="status-pill ready" id="sysStatePill">System Ready</span>
+      <span class="status-pill clean" id="detPill">Clean Signal ($H_0$)</span>
+      <span class="status-pill" id="srcPill">Simulated (1 MHz)</span>
+    </div>
+
+    <div class="bar-right">
+      <button class="btn btn-primary btn-sm" onclick="runIteration()">Analyze Frame</button>
+      <button class="btn btn-sm" id="tourBtn" onclick="toggleTour()">Auto-Cycle</button>
+      <button class="btn btn-sm" onclick="exportSnapshot()">Export JSON</button>
+      <button class="btn btn-sm" id="themeBtn" onclick="toggleTheme()">Dark Mode</button>
+    </div>
   </header>
 
-  <div class="workspace">
-    <aside class="sidebar-stack">
-      <div class="panel">
-        <div class="panel-title">Signal Acquisition</div>
-        <div class="seg-control">
-          <button class="seg-btn active" id="btnSim" onclick="setMode('sim')">Simulation</button>
-          <button class="seg-btn" id="btnEsp" onclick="setMode('esp32')">ESP32 Serial</button>
-        </div>
+  <div class="shell">
+    <!-- LEFT NAVIGATION SIDEBAR -->
+    <aside class="nav-drawer" id="navDrawer">
+      <div>
+        <div class="nav-section-lbl">Monitoring &amp; Simulation</div>
+        <button class="nav-item active" onclick="navigate('overview', this)"><span class="nav-dot"></span>Overview</button>
+        <button class="nav-item" onclick="navigate('simulator', this)"><span class="nav-dot"></span>Signal Simulator</button>
+        <button class="nav-item" onclick="navigate('spectrum', this)"><span class="nav-dot"></span>Spectrum Analysis</button>
 
-        <div id="simBox">
-          <label for="hostSel">Host Signal</label>
-          <select id="hostSel" onchange="runIteration()">
-            <option value="qpsk">QPSK (RRC Baseband)</option>
-            <option value="ofdm">OFDM (64-FFT)</option>
-            <option value="dsss">DSSS (BPSK + Barker-7)</option>
-          </select>
+        <div class="nav-section-lbl" style="margin-top:12px;">DSP &amp; Intelligence</div>
+        <button class="nav-item" onclick="navigate('features', this)"><span class="nav-dot"></span>Feature Extraction</button>
+        <button class="nav-item" onclick="navigate('classification', this)"><span class="nav-dot"></span>Classification</button>
+        <button class="nav-item" onclick="navigate('performance', this)"><span class="nav-dot"></span>Performance Analysis</button>
 
-          <label for="jammerSel">Injected Jammer</label>
-          <select id="jammerSel" onchange="runIteration()">
-            <option value="clean">0. Clean (No Jamming)</option>
-            <option value="barrage">1. Barrage Noise</option>
-            <option value="partial_band">2. Partial-Band Noise</option>
-            <option value="single_tone">3. Single-Tone (CW)</option>
-            <option value="multi_tone">4. Multi-Tone (Comb)</option>
-            <option value="sweep" selected>5. Sweep (Linear Chirp)</option>
-            <option value="pulsed">6. Pulsed Burst</option>
-            <option value="modulated">7. Modulated (BPSK/QPSK)</option>
-          </select>
-
-          <label>
-            <div class="slider-head"><span>SNR</span><span id="snrLbl">15 dB</span></div>
-          </label>
-          <input type="range" id="snrRange" min="0" max="30" step="1" value="15" oninput="snrLbl.textContent=this.value+' dB'" onchange="runIteration()" />
-
-          <label>
-            <div class="slider-head"><span>JSR</span><span id="jsrLbl">10 dB</span></div>
-          </label>
-          <input type="range" id="jsrRange" min="-10" max="25" step="1" value="10" oninput="jsrLbl.textContent=this.value+' dB'" onchange="runIteration()" />
-        </div>
-
-        <div id="espBox" style="display:none;">
-          <label for="portSel">Serial COM Port</label>
-          <select id="portSel"></select>
-          <button class="btn btn-outline" onclick="refreshPorts()">Refresh Ports</button>
-          <label for="baudInp">Baud Rate</label>
-          <input type="number" id="baudInp" value="921600" />
-          <button class="btn btn-outline" id="pollBtn" onclick="togglePoll()">Start Live Auto-Poll (1s)</button>
-        </div>
-
-        <label for="modelSel">Statistical Classifier</label>
-        <select id="modelSel" onchange="runIteration()">
-          <option value="svm">RBF-SVM (DSP Features)</option>
-          <option value="lda">Linear Discriminant Analysis</option>
-          <option value="gnb">Gaussian Naive Bayes</option>
-          <option value="rf">Random Forest</option>
-        </select>
-
-        <button class="btn" onclick="runIteration()">Run Iteration</button>
-        <div id="errMsg"></div>
+        <div class="nav-section-lbl" style="margin-top:12px;">Acquisition</div>
+        <button class="nav-item" onclick="navigate('hardware', this)"><span class="nav-dot"></span>Hardware Interface</button>
       </div>
 
-      <div class="panel">
-        <div class="panel-title">Stage 1 Detection Statistics</div>
-        <div class="det-grid">
-          <div class="det-cell"><div class="dk">Energy Ratio</div><div class="dv" id="dEnergy">--</div></div>
-          <div class="det-cell"><div class="dk">Spectral Peak</div><div class="dv" id="dSpec">--</div></div>
-          <div class="det-cell"><div class="dk">Burst Ratio</div><div class="dv" id="dBurst">--</div></div>
-          <div class="det-cell"><div class="dk">Jarque–Bera</div><div class="dv" id="dJb">--</div></div>
-        </div>
-      </div>
-
-      <div class="panel trace-panel">
-        <div class="panel-title">Analytical Rule Trace</div>
-        <div id="traceList"></div>
+      <div class="sidebar-summary">
+        <div style="font-weight:700; font-size:11px; text-transform:uppercase; color:var(--subtle); margin-bottom:5px;">Active Frame</div>
+        <div class="ss-row"><span>Host</span><strong id="sbHost">QPSK</strong></div>
+        <div class="ss-row"><span>Signal</span><strong id="sbTrue">Sweep</strong></div>
+        <div class="ss-row"><span>ML Verdict</span><strong id="sbMl">--</strong></div>
+        <div class="ss-row"><span>Link BER</span><strong id="sbBer">--</strong></div>
       </div>
     </aside>
 
-    <main class="main-stack">
-      <section class="kpi-strip">
-        <div class="kpi" id="detCard">
-          <div class="label">Stage 1: Hypothesis Test</div>
-          <div class="value" id="detVal">--</div>
-          <div class="note" id="detSub">--</div>
+    <!-- MAIN CONTENT AREA -->
+    <main class="main-content">
+      <div class="error-banner" id="errBanner"></div>
+
+      <!-- PAGE 1: OVERVIEW -->
+      <section id="page-overview" class="page-view active">
+        <div class="page-header">
+          <div>
+            <h2>System Overview</h2>
+            <p>Live summary of RF channel health, active modulation, jamming detection, classification result, and recent frames.</p>
+          </div>
+          <div class="chip-row">
+            <button class="btn btn-soft btn-sm" onclick="navigateById('simulator')">Configure Simulator</button>
+            <button class="btn btn-primary btn-sm" onclick="navigateById('spectrum')">Open 3D Spectrum</button>
+          </div>
         </div>
-        <div class="kpi">
-          <div class="label">Analytical Rule Verdict</div>
-          <div class="value" id="anaVal">--</div>
-          <div class="note" id="anaSub">--</div>
+
+        <div class="grid-6" id="ovCards">
+          <div class="metric-card blue" id="ovDetCard"><div class="metric-lbl">Detection Result</div><div class="metric-val" id="ovDetVal">--</div><div class="metric-sub" id="ovDetSub">--</div></div>
+          <div class="metric-card"><div class="metric-lbl">Host Modulation</div><div class="metric-val" id="ovHostVal">--</div><div class="metric-sub" id="ovHostSub">--</div></div>
+          <div class="metric-card"><div class="metric-lbl">Injected Signal</div><div class="metric-val" id="ovJamVal">--</div><div class="metric-sub" id="ovJamSub">--</div></div>
+          <div class="metric-card"><div class="metric-lbl">Channel SNR / JSR</div><div class="metric-val" id="ovSnrVal">--</div><div class="metric-sub" id="ovSnrSub">--</div></div>
+          <div class="metric-card"><div class="metric-lbl">Classification Result</div><div class="metric-val" id="ovClsVal">--</div><div class="metric-sub" id="ovClsSub">--</div></div>
+          <div class="metric-card"><div class="metric-lbl">Processing Time</div><div class="metric-val" id="ovTimeVal">--</div><div class="metric-sub" id="ovTimeSub">--</div></div>
         </div>
-        <div class="kpi">
-          <div class="label">ML Classifier Verdict</div>
-          <div class="value" id="mlVal">--</div>
-          <div class="note" id="mlSub">--</div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div><div class="card-title">Live Welch Power Spectral Density Preview</div><div class="card-subtitle">Blue: Clean Baseline ($s+w$) &nbsp;·&nbsp; Red: Observed Signal ($r=s+w+j$)</div></div>
+            </div>
+            <div class="canvas-box"><canvas id="cOvPsd"></canvas><div class="hover-tip" id="tipOvPsd"></div></div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <div><div class="card-title">Live Time-Domain Envelope Preview</div><div class="card-subtitle">Blue: Envelope $|r[n]|$ &nbsp;·&nbsp; Orange: Burst Threshold</div></div>
+            </div>
+            <div class="canvas-box"><canvas id="cOvTime"></canvas><div class="hover-tip" id="tipOvTime"></div></div>
+          </div>
         </div>
-        <div class="kpi">
-          <div class="label">Link BER (This Frame)</div>
-          <div class="value" id="berVal">--</div>
-          <div class="note" id="berSub">--</div>
+
+        <div class="card">
+          <div class="card-header">
+            <div><div class="card-title">Recent Analysis History</div><div class="card-subtitle">Actual frames processed during this session</div></div>
+            <button class="btn btn-sm" onclick="clearHistory()">Clear History</button>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead>
+                <tr><th>#</th><th>Source</th><th>Host</th><th>Injected</th><th>SNR / JSR</th><th>Detection</th><th>Analytical Tree</th><th>ML Verdict</th><th class="num">BER</th><th class="num">Time</th></tr>
+              </thead>
+              <tbody id="historyBody"></tbody>
+            </table>
+          </div>
         </div>
       </section>
 
-      <section class="plots-3col">
-        <div class="panel plot-card">
-          <div class="plot-head">
-            <h3>Time-Domain Signal &amp; Envelope</h3>
-            <span>Blue: |r[n]| &nbsp; Gray: Re(r[n])</span>
+      <!-- PAGE 2: SIGNAL SIMULATOR -->
+      <section id="page-simulator" class="page-view">
+        <div class="page-header">
+          <div>
+            <h2>Interactive Jamming Signal Simulator</h2>
+            <p>Generate QPSK, OFDM, or DSSS communication links, inject any of the 7 jamming techniques, and observe waveform and spectral distortion.</p>
           </div>
-          <div class="canvas-wrap"><canvas id="cTime"></canvas></div>
+          <div class="seg">
+            <button class="active" id="sim2dBtn" onclick="setSimView('2d')">2D View</button>
+            <button id="sim3dBtn" onclick="setSimView('3d')">3D View</button>
+          </div>
         </div>
-        <div class="panel plot-card">
-          <div class="plot-head">
-            <h3>Welch Power Spectral Density</h3>
-            <span>Dashed: Floor &nbsp; Dots: Peaks</span>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Signal &amp; Jammer Parameters</div>
+            <div class="chip-row">
+              <button class="btn btn-primary btn-sm" id="btnStart" onclick="startStream()">Start</button>
+              <button class="btn btn-sm" id="btnPause" onclick="pauseStream()" disabled>Pause</button>
+              <button class="btn btn-sm" id="btnResume" onclick="resumeStream()" disabled>Resume</button>
+              <button class="btn btn-sm" onclick="resetSimulation()">Reset</button>
+            </div>
           </div>
-          <div class="canvas-wrap"><canvas id="cPsd"></canvas></div>
+
+          <div class="form-grid">
+            <div class="field" title="Select the digital communication scheme carrying user data">
+              <div class="field-head"><span>Host Modulation</span></div>
+              <select id="hostSel" onchange="runIteration()">
+                <option value="qpsk">QPSK (Single-Carrier RRC)</option>
+                <option value="ofdm">OFDM (64-FFT Multi-Carrier)</option>
+                <option value="dsss">DSSS (BPSK + Barker-7 Spread)</option>
+              </select>
+            </div>
+            <div class="field" title="Select which jamming signal j[n] is added to the channel">
+              <div class="field-head"><span>Jamming Technique</span></div>
+              <select id="jammerSel" onchange="runIteration()">
+                <option value="clean">0. Clean Signal (No Jamming)</option>
+                <option value="barrage">1. Barrage Noise (Full-Band)</option>
+                <option value="partial_band">2. Partial-Band Noise</option>
+                <option value="single_tone">3. Single-Tone (CW Sinusoid)</option>
+                <option value="multi_tone">4. Multi-Tone (Comb 3–6 Tones)</option>
+                <option value="sweep" selected>5. Sweep / Linear Chirp</option>
+                <option value="pulsed">6. Pulsed Burst (Time-Gated)</option>
+                <option value="modulated">7. Modulated (BPSK / QPSK)</option>
+              </select>
+            </div>
+            <div class="field" title="Number of baseband samples N at 1 MHz sample rate">
+              <div class="field-head"><span>Simulation Duration</span></div>
+              <select id="durSel" onchange="runIteration()">
+                <option value="1024">1.024 ms (1024 samples)</option>
+                <option value="2048" selected>2.048 ms (2048 samples)</option>
+                <option value="4096">4.096 ms (4096 samples)</option>
+                <option value="8192">8.192 ms (8192 samples)</option>
+              </select>
+            </div>
+            <div class="field" title="Signal-to-Noise Ratio: higher SNR means lower thermal noise">
+              <div class="field-head"><span>Signal-to-Noise Ratio (SNR)</span><span class="val-chip" id="snrLbl">15 dB</span></div>
+              <input type="range" id="snrRange" min="0" max="30" step="1" value="15" oninput="snrLbl.textContent=this.value+' dB'" onchange="runIteration()" />
+            </div>
+            <div class="field" title="Jammer-to-Signal Ratio: higher JSR means stronger interference">
+              <div class="field-head"><span>Jammer-to-Signal Ratio (JSR)</span><span class="val-chip" id="jsrLbl">10 dB</span></div>
+              <input type="range" id="jsrRange" min="-10" max="25" step="1" value="10" oninput="jsrLbl.textContent=this.value+' dB'" onchange="runIteration()" />
+            </div>
+          </div>
+
+          <div class="chip-row" style="margin-top:12px;">
+            <span style="font-size:11.5px; color:var(--subtle); font-weight:600;">Quick Scenarios:</span>
+            <button class="chip" onclick="applyPreset('qpsk','clean',15,10,this)">Clean Baseline</button>
+            <button class="chip" onclick="applyPreset('qpsk','barrage',15,8,this)">Barrage Noise</button>
+            <button class="chip" onclick="applyPreset('qpsk','single_tone',15,-3,this)">Weak Tone (-3 dB JSR)</button>
+            <button class="chip active" onclick="applyPreset('qpsk','sweep',15,10,this)">Chirp Sweep</button>
+            <button class="chip" onclick="applyPreset('ofdm','pulsed',15,10,this)">Pulsed Burst</button>
+            <button class="chip" onclick="applyPreset('qpsk','modulated',15,8,this)">Modulated Interferer</button>
+            <button class="chip" onclick="applyPreset('dsss','barrage',15,8,this)">DSSS Anti-Jam</button>
+          </div>
         </div>
-        <div class="panel plot-card">
-          <div class="plot-head">
-            <h3>STFT Time–Frequency Spectrogram</h3>
-            <span>Power Density (dB)</span>
+
+        <div id="sim2dArea" class="grid-2">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Time-Domain Signal Waveform</div><div class="card-subtitle">Blue: Clean $|s+w|$ &nbsp;·&nbsp; Red/Primary: Observed $|r|$</div></div>
+            <div class="canvas-box tall"><canvas id="cSimTime"></canvas><div class="hover-tip" id="tipSimTime"></div></div>
           </div>
-          <div class="canvas-wrap"><canvas id="cStft"></canvas></div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">Power Spectral Density (Welch PSD)</div><div class="card-subtitle">Blue: Clean PSD &nbsp;·&nbsp; Red: Observed PSD</div></div>
+            <div class="canvas-box tall"><canvas id="cSimPsd"></canvas><div class="hover-tip" id="tipSimPsd"></div></div>
+          </div>
+        </div>
+
+        <div id="sim3dArea" class="grid-2" style="display:none;">
+          <div class="card">
+            <div class="card-header"><div class="card-title">3D Complex Baseband Waveform (Time × I × Q)</div><div class="card-subtitle">Drag to rotate · Scroll to zoom</div></div>
+            <div class="plot-md" id="sim3dHelix"></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">3D Dual-Layer PSD (Clean vs. Jammed)</div><div class="card-subtitle">Layer 0: Clean · Layer 1: Observed</div></div>
+            <div class="plot-md" id="sim3dPsd"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Results &amp; Engineering Interpretation</div><div class="card-subtitle" id="simBerBadge">BER: --</div></div>
+          <div class="interp-box" id="simInterp">Run or select a signal to view interference impact.</div>
+        </div>
+
+        <details class="tech-box">
+          <summary><span>Technical Details — Baseband Signal &amp; Jammer Mathematical Models</span><span style="font-size:11.5px; color:var(--subtle);">Expand Equations</span></summary>
+          <p>The received complex baseband signal is $r[n] = s[n] + w[n] + j[n]$ sampled at $f_s = 1\,\text{MHz}$, with $\text{SNR}_{\text{dB}} = 10\log_{10}(P_s/P_w)$ and $\text{JSR}_{\text{dB}} = 10\log_{10}(P_j/P_s)$.</p>
+          <p style="margin-top:6px;">DSSS uses a 7-chip Barker sequence providing spreading gain $G_p = 10\log_{10}(7) \approx 8.45\,\text{dB}$, suppressing narrowband and wideband interference after despreading.</p>
+        </details>
+      </section>
+
+      <!-- PAGE 3: SPECTRUM ANALYSIS -->
+      <section id="page-spectrum" class="page-view">
+        <div class="page-header">
+          <div>
+            <h2>Spectrum Analysis (Time, Frequency &amp; 3D Time–Frequency)</h2>
+            <p>Explore the 3D RF spectrum (Time × Frequency × Power) and switch to 2D domain views with CFAR peak and burst overlays.</p>
+          </div>
+          <div class="seg">
+            <button class="active" id="spec3dBtn" onclick="setSpecView('3d')">3D Spectrum</button>
+            <button id="spec2dBtn" onclick="setSpecView('2d')">2D Domains</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Spectrum Controls &amp; Overlays</div>
+            <div class="chip-row">
+              <label class="chk-pill"><input type="checkbox" id="spClean" checked onchange="renderSpectrumPage(lastData)" /> Clean Baseline</label>
+              <label class="chk-pill"><input type="checkbox" id="spFloor" checked onchange="renderSpectrumPage(lastData)" /> Noise Floor</label>
+              <label class="chk-pill"><input type="checkbox" id="spPeaks" checked onchange="renderSpectrumPage(lastData)" /> CFAR Peaks</label>
+              <select id="spStyle" style="width:auto; padding:4px 8px; font-size:12px;" onchange="renderSpectrumPage(lastData)">
+                <option value="surface">3D Surface</option>
+                <option value="waterfall">3D Waterfall</option>
+              </select>
+              <button class="btn btn-sm" onclick="set3DCamera('iso')">Reset 3D View</button>
+              <button class="btn btn-sm" onclick="set3DCamera('top')">Top-Down STFT</button>
+              <button class="btn btn-sm" onclick="set3DCamera('freq')">Frequency Side</button>
+              <button class="btn btn-sm" onclick="set3DCamera('time')">Time Side</button>
+            </div>
+          </div>
+
+          <div id="spec3dArea">
+            <div class="plot-3d-lg" id="hero3dPlot"></div>
+          </div>
+
+          <div id="spec2dArea" style="display:none;">
+            <div class="grid-3">
+              <div>
+                <div style="font-size:12px; font-weight:600; margin-bottom:6px;">Time Domain + 32-Block Burst Power</div>
+                <div class="canvas-box"><canvas id="cSpTime"></canvas><div class="hover-tip" id="tipSpTime"></div></div>
+              </div>
+              <div>
+                <div style="font-size:12px; font-weight:600; margin-bottom:6px;">Welch PSD + CFAR Peaks &amp; Floor</div>
+                <div class="canvas-box"><canvas id="cSpPsd"></canvas><div class="hover-tip" id="tipSpPsd"></div></div>
+              </div>
+              <div>
+                <div style="font-size:12px; font-weight:600; margin-bottom:6px;">STFT Spectrogram + Peak Track</div>
+                <div class="canvas-box"><canvas id="cSpStft"></canvas><div class="hover-tip" id="tipSpStft"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Stage-1 Hypothesis Detection ($H_0$ vs. $H_1$)</div><span class="val-chip" id="spThrChip">--</span></div>
+            <div id="spDetBars"></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">Spectral &amp; Temporal Interpretation</div></div>
+            <div class="interp-box" id="spInterp">Inspecting spectral distribution and burst statistics...</div>
+          </div>
+        </div>
+
+        <details class="tech-box">
+          <summary><span>Technical Details — Welch PSD, STFT &amp; Composite CFAR Detection</span><span style="font-size:11.5px; color:var(--subtle);">Expand Equations</span></summary>
+          <p>$$T_E = \frac{\frac{1}{N}\sum_{n=0}^{N-1}|r[n]|^2}{P_{\text{ref}}}, \qquad T_{\text{spec}} = 10\log_{10}\!\left(\frac{\max_k P_{\text{Welch}}[k]}{P_{25\%\text{-floor}}}\right), \qquad T_{\text{burst}} = 10\log_{10}\!\left(\frac{\max_b P_b}{\text{median}_b P_b}\right)$$</p>
+          <p>$$T_{\text{comp}} = \max\!\left(Z_E,\; 0.85 Z_{\text{spec}},\; 0.90 Z_{\text{burst}}\right) \underset{H_0}{\overset{H_1}{\gtrless}} \gamma_{\text{comp}}$$</p>
+        </details>
+      </section>
+
+      <!-- PAGE 4: FEATURE EXTRACTION -->
+      <section id="page-features" class="page-view">
+        <div class="page-header">
+          <div>
+            <h2>DSP Feature Extraction (18-Feature Vector)</h2>
+            <p>Inspect how time, frequency, STFT, higher-order cumulant, and cyclostationary features separate all 8 signal classes.</p>
+          </div>
+          <div class="field" style="min-width:240px;">
+            <select id="fsModeSel" onchange="renderFeatureSpace3D(lastData)">
+              <option value="pca">3D PCA Projection (PC1 × PC2 × PC3)</option>
+              <option value="physics">Physical Axes (SFM × Duty × Sweep)</option>
+              <option value="hos">HOS &amp; Spectral (|C42| × SFM × Kurtosis)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><div class="card-title">18-Feature Normalized Radar Chart</div><div class="card-subtitle">Blue: Live Frame &nbsp;·&nbsp; Green Dashed: Clean $H_0$</div></div>
+            <div class="plot-md" id="radarPlot"></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">3D Feature-Space Projection</div><div class="card-subtitle">400 held-out test frames + live diamond marker</div></div>
+            <div class="plot-md" id="feature3dPlot"></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Feature Z-Score Heatmap</div><div class="card-subtitle">8 Class Centroids vs. Live Frame</div></div>
+            <div class="plot-md" id="featHeatmapPlot"></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">Cyclostationary Spectrum &amp; Higher-Order Cumulants</div><div class="card-subtitle" id="cycTag">--</div></div>
+            <div class="canvas-box"><canvas id="cCyclic"></canvas><div class="hover-tip" id="tipCyclic"></div></div>
+            <div style="font-size:12px; color:var(--muted); margin-top:8px;" id="hosSummary"></div>
+          </div>
+        </div>
+
+        <div class="grid-4" id="featDomains"></div>
+
+        <details class="tech-box">
+          <summary><span>Technical Details — Mathematical Feature Definitions (18 Features)</span><span style="font-size:11.5px; color:var(--subtle);">Expand Equations</span></summary>
+          <p><strong>Time:</strong> $\kappa_e = \frac{\mathbb{E}[|r_0|^4]}{(\mathbb{E}[|r_0|^2])^2} - 2$, $\text{PAPR}_{\text{dB}} = 10\log_{10}\!\left(\frac{\max |r|^2}{\mathbb{E}[|r|^2]}\right)$. &nbsp; <strong>Frequency:</strong> $\text{SFM} = \frac{\exp(\overline{\ln P})}{\overline{P}}$, $H_{\text{spec}} = -\frac{\sum p_k \ln p_k}{\ln K}$.</p>
+          <p style="margin-top:6px;"><strong>HOS &amp; Cyclic:</strong> $C_{40} = \mathbb{E}[r_0^4] - 3(\mathbb{E}[r_0^2])^2$, $C_{42} = \mathbb{E}[|r_0|^4] - |\mathbb{E}[r_0^2]|^2 - 2(\mathbb{E}[|r_0|^2])^2$.</p>
+        </details>
+      </section>
+
+      <!-- PAGE 5: CLASSIFICATION -->
+      <section id="page-classification" class="page-view">
+        <div class="page-header">
+          <div>
+            <h2>Classification Engine</h2>
+            <p>Compare the explainable Analytical Statistical Decision Tree against trained Machine Learning classifiers (LDA, GNB, RBF-SVM, Random Forest).</p>
+          </div>
+          <div class="chip-row">
+            <select id="modelSel" style="width:auto;" onchange="runIteration()">
+              <option value="svm">RBF-SVM</option>
+              <option value="lda">Linear Discriminant Analysis (LDA)</option>
+              <option value="gnb">Gaussian Naive Bayes (GNB)</option>
+              <option value="rf">Random Forest</option>
+            </select>
+            <button class="btn btn-sm" onclick="applyPreset('qpsk','single_tone',15,-2,null)">Test Weak Tone (-2 dB)</button>
+            <button class="btn btn-sm" onclick="applyPreset('qpsk','multi_tone',15,2,null)">Test Boundary (2 dB)</button>
+          </div>
+        </div>
+
+        <div class="grid-4" id="clsKpis"></div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Analytical Statistical Decision Tree</div><div class="card-subtitle">White-box rule evaluation on live frame</div></div>
+            <div id="interactiveTree"></div>
+            <div style="margin-top:12px;">
+              <div style="font-size:12px; font-weight:600; margin-bottom:6px;">Human-Readable Classification Trace</div>
+              <div id="clsTraceBox"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">Machine Learning Prediction &amp; Attribution</div><div class="val-chip" id="clsTimeBadge">-- ms</div></div>
+            <div style="font-size:12px; font-weight:600; color:var(--muted); margin-bottom:6px;">Class Posterior Probabilities</div>
+            <div id="probList"></div>
+            <div style="font-size:12px; font-weight:600; color:var(--muted); margin:14px 0 6px;">Feature Contributions (<span id="contribMethod">--</span>)</div>
+            <div id="contribBars"></div>
+            <div style="font-size:12px; font-weight:600; color:var(--muted); margin:14px 0 6px;">All Classifiers Side-by-Side</div>
+            <div id="clsCompareTable"></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Confusion Matrix (400 Held-Out Frames)</div>
+              <select id="cmModelSel" style="width:auto;" onchange="renderModelMetrics()">
+                <option value="svm">RBF-SVM</option>
+                <option value="rf">Random Forest</option>
+                <option value="gnb">Gaussian Naive Bayes</option>
+                <option value="lda">LDA</option>
+                <option value="analytical">Analytical Decision Tree</option>
+              </select>
+            </div>
+            <div class="plot-md" id="cmPlot"></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">Precision, Recall &amp; $F_1$-Score</div><span class="val-chip" id="cmAccTag">--</span></div>
+            <div style="overflow-x:auto;"><table class="data-table" id="prfTable"></table></div>
+          </div>
         </div>
       </section>
 
-      <section class="bottom-3col">
-        <div class="panel plot-card">
-          <div class="plot-head">
-            <h3>Baseband I/Q Constellation</h3>
-            <span>I vs Q</span>
+      <!-- PAGE 6: PERFORMANCE ANALYSIS -->
+      <section id="page-performance" class="page-view">
+        <div class="page-header">
+          <div>
+            <h2>Performance Analysis &amp; Benchmarks</h2>
+            <p>Quantitative evaluation across Monte Carlo simulations, domain ablation studies, ANOVA feature ranking, and link BER resilience.</p>
           </div>
-          <div class="iq-wrap"><canvas id="cIq"></canvas></div>
+          <button class="btn btn-primary btn-sm" onclick="compareHosts()">Compare Host BER (QPSK / OFDM / DSSS)</button>
         </div>
 
-        <div class="panel">
-          <div class="panel-title">ML Class Posterior Probabilities</div>
-          <div id="probList"></div>
+        <div class="grid-4" id="benchKpis"></div>
+
+        <div class="card" id="hostCmpCard" style="display:none;">
+          <div class="card-header"><div class="card-title">Live Host Link Vulnerability Comparison</div><div class="card-subtitle" id="hostCmpSub">--</div></div>
+          <div id="hostCmpOut"></div>
         </div>
 
-        <div class="panel">
-          <div class="panel-title">Extracted DSP &amp; Statistical Features (18)</div>
-          <table class="metrics" id="featTable"></table>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Domain Ablation Study (Multi-Domain Necessity)</div></div>
+            <table class="data-table" id="ablationTable"></table>
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">Top 10 Discriminating Features (ANOVA $F$ &amp; Mutual Info)</div></div>
+            <table class="data-table" id="anovaTable"></table>
+          </div>
         </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Experimental Benchmark Figures (Click to Enlarge)</div><div class="card-subtitle" id="figCountLbl">--</div></div>
+          <div class="fig-grid" id="figGrid"></div>
+        </div>
+
+        <details class="tech-box">
+          <summary><span>Technical Details — ANOVA $F$-Statistic &amp; Mutual Information</span><span style="font-size:11.5px; color:var(--subtle);">Expand Equations</span></summary>
+          <p>$$F = \frac{\frac{1}{C-1}\sum_{c=1}^{C} n_c (\bar{x}_c - \bar{x})^2}{\frac{1}{N-C}\sum_{c=1}^{C}\sum_{i=1}^{n_c}(x_{c,i} - \bar{x}_c)^2}, \qquad I(X; Y) = \sum_{y \in \mathcal{C}} \int p(x,y)\log\!\frac{p(x,y)}{p(x)p(y)}\,dx$$</p>
+        </details>
+      </section>
+
+      <!-- PAGE 7: HARDWARE INTERFACE -->
+      <section id="page-hardware" class="page-view">
+        <div class="page-header">
+          <div>
+            <h2>Hardware Interface (ESP32 Hardware-in-the-Loop)</h2>
+            <p>Acquire real 12-bit ADC frames from the ESP32 receiver over USB UART and classify them with the same DSP and ML pipeline.</p>
+          </div>
+          <span class="status-pill" id="hwConnPill">Disconnected (Simulation Mode)</span>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">ESP32 Serial Connection Controls</div></div>
+          <div class="form-grid">
+            <div class="field">
+              <div class="field-head"><span>Serial COM Port</span></div>
+              <select id="portSel"></select>
+            </div>
+            <div class="field">
+              <div class="field-head"><span>UART Baud Rate</span></div>
+              <input type="number" id="baudInp" value="921600" />
+            </div>
+            <div class="chip-row">
+              <button class="btn btn-sm" onclick="refreshPorts()">Refresh Ports</button>
+              <button class="btn btn-primary btn-sm" onclick="captureEspOnce()">Capture Single Frame</button>
+              <button class="btn btn-soft btn-sm" id="pollBtn" onclick="togglePoll()">Start Live Auto-Poll (1s)</button>
+              <button class="btn btn-sm" onclick="switchToSimMode()">Return to Simulation Mode</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Acquired ESP32 ADC Signal (Analytic IQ Envelope)</div></div>
+            <div class="canvas-box"><canvas id="cHwTime"></canvas><div class="hover-tip" id="tipHwTime"></div></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">Acquired ESP32 Welch PSD</div></div>
+            <div class="canvas-box"><canvas id="cHwPsd"></canvas><div class="hover-tip" id="tipHwPsd"></div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Hardware Acquisition Results</div></div>
+          <div class="interp-box" id="hwInterp">Connect an ESP32 RX board running <code>esp32_rx_adc.ino</code>, select its COM port above, and click <strong>Capture Single Frame</strong>.</div>
+        </div>
+
+        <details class="tech-box">
+          <summary><span>Technical Details — Dual-ESP32 Wiring &amp; Hilbert Analytic IQ Conversion</span><span style="font-size:11.5px; color:var(--subtle);">Expand Setup</span></summary>
+          <p><strong>Wiring:</strong> ESP32 #1 DAC1 (<code>GPIO 25</code>) $\rightarrow$ <code>1 kΩ</code> + <code>10 nF</code> RC low-pass filter ($f_c \approx 15.9\,\text{kHz}$) $\rightarrow$ <code>470 Ω</code> $\rightarrow$ ESP32 #2 ADC1 (<code>GPIO 34</code>) with common <code>GND</code>.</p>
+          <p style="margin-top:6px;"><strong>DSP Conversion:</strong> Real ADC samples $x[n]$ are centered/normalized and converted to complex analytic IQ via Hilbert transform: $r_{\text{IQ}}[n] = \tilde{x}[n] + j\,\mathcal{H}\{\tilde{x}[n]\}$.</p>
+        </details>
       </section>
     </main>
   </div>
 
-<script>
-let mode = 'sim';
-let pollTimer = null;
-let iterCount = 0;
-let lastData = null;
+  <!-- Lightbox Modal -->
+  <div class="modal" id="figModal" onclick="this.classList.remove('open')">
+    <div class="modal-inner" onclick="event.stopPropagation()">
+      <img id="modalImg" src="" alt="Figure preview" />
+      <div style="margin-top:10px; font-size:13px; color:var(--muted);" id="modalCap"></div>
+    </div>
+  </div>
 
-function setMode(next) {
-  mode = next;
-  document.getElementById('btnSim').classList.toggle('active', next === 'sim');
-  document.getElementById('btnEsp').classList.toggle('active', next === 'esp32');
-  document.getElementById('simBox').style.display = next === 'sim' ? 'block' : 'none';
-  document.getElementById('espBox').style.display = next === 'esp32' ? 'block' : 'none';
-  if (next === 'esp32') refreshPorts();
-  else if (pollTimer) togglePoll();
-}
-
-async function refreshPorts() {
-  const res = await fetch('/api/status');
-  const data = await res.json();
-  const sel = document.getElementById('portSel');
-  sel.innerHTML = '';
-  if (!data.serial_ports.length) {
-    const o = document.createElement('option');
-    o.value = ''; o.textContent = 'No COM ports detected';
-    sel.appendChild(o);
-  } else {
-    data.serial_ports.forEach(p => {
-      const o = document.createElement('option');
-      o.value = p.device;
-      o.textContent = `${p.device} — ${p.description}`;
-      sel.appendChild(o);
-    });
-  }
-}
-
-function togglePoll() {
-  const b = document.getElementById('pollBtn');
-  if (pollTimer) {
-    clearInterval(pollTimer);
-    pollTimer = null;
-    b.textContent = 'Start Live Auto-Poll (1s)';
-  } else {
-    runIteration();
-    pollTimer = setInterval(runIteration, 1000);
-    b.textContent = 'Stop Live Auto-Poll';
-  }
-}
-
-function prepCanvas(id) {
-  const c = document.getElementById(id);
-  const dpr = window.devicePixelRatio || 1;
-  const w = Math.max(200, c.clientWidth);
-  const h = Math.max(180, c.clientHeight);
-  c.width = Math.round(w * dpr);
-  c.height = Math.round(h * dpr);
-  const ctx = c.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  return { ctx, w, h };
-}
-
-function fmtTick(v) {
-  if (Math.abs(v) >= 100) return v.toFixed(0);
-  if (Math.abs(v) >= 10) return v.toFixed(1);
-  return v.toFixed(2).replace(/\.00$/, '');
-}
-
-function drawPlotBox(ctx, w, h, box, xMin, xMax, yMin, yMax, xLabel, yLabel) {
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, w, h);
-
-  ctx.strokeStyle = '#e5e7eb';
-  ctx.lineWidth = 1;
-  ctx.font = '10px Consolas, monospace';
-
-  for (let i = 0; i <= 4; i++) {
-    const y = box.y + (box.h * i) / 4;
-    ctx.beginPath(); ctx.moveTo(box.x, y); ctx.lineTo(box.x + box.w, y); ctx.stroke();
-    const yv = yMax - ((yMax - yMin) * i) / 4;
-    ctx.fillStyle = '#4b5563';
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(fmtTick(yv), box.x - 5, y);
-  }
-
-  for (let j = 0; j <= 4; j++) {
-    const x = box.x + (box.w * j) / 4;
-    ctx.beginPath(); ctx.moveTo(x, box.y); ctx.lineTo(x, box.y + box.h); ctx.stroke();
-    const xv = xMin + ((xMax - xMin) * j) / 4;
-    ctx.fillStyle = '#4b5563';
-    ctx.textAlign = j === 0 ? 'left' : (j === 4 ? 'right' : 'center');
-    ctx.textBaseline = 'top';
-    ctx.fillText(fmtTick(xv), x, box.y + box.h + 4);
-  }
-
-  ctx.strokeStyle = '#9ca3af';
-  ctx.strokeRect(box.x, box.y, box.w, box.h);
-
-  ctx.fillStyle = '#374151';
-  ctx.font = '10.5px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'bottom';
-  ctx.fillText(xLabel, box.x + box.w / 2, h - 2);
-
-  ctx.save();
-  ctx.translate(10, box.y + box.h / 2);
-  ctx.rotate(-Math.PI / 2);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.fillText(yLabel, 0, 0);
-  ctx.restore();
-}
-
-function drawTime(wf) {
-  const { ctx, w, h } = prepCanvas('cTime');
-  const box = { x: 54, y: 10, w: w - 66, h: h - 42 };
-  const allY = wf.env.concat(wf.i_comp);
-  const yMin = Math.min(...allY), yMax = Math.max(...allY);
-  const xMin = wf.t_ms[0], xMax = wf.t_ms[wf.t_ms.length - 1];
-  drawPlotBox(ctx, w, h, box, xMin, xMax, yMin, yMax, 'Time (ms)', 'Amplitude');
-
-  const spanY = Math.max(yMax - yMin, 1e-6);
-  ctx.save();
-  ctx.beginPath(); ctx.rect(box.x, box.y, box.w, box.h); ctx.clip();
-  const plotSeries = (arr, color, lw) => {
-    ctx.strokeStyle = color; ctx.lineWidth = lw;
-    ctx.beginPath();
-    arr.forEach((v, idx) => {
-      const x = box.x + (idx / Math.max(arr.length - 1, 1)) * box.w;
-      const y = box.y + box.h - ((v - yMin) / spanY) * box.h;
-      if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
-  };
-  plotSeries(wf.i_comp, '#cbd5e1', 1.0);
-  plotSeries(wf.env, '#1d4ed8', 1.5);
-  ctx.restore();
-}
-
-function drawPsd(psd) {
-  const { ctx, w, h } = prepCanvas('cPsd');
-  const box = { x: 54, y: 10, w: w - 66, h: h - 42 };
-  const xMin = psd.freq_khz[0], xMax = psd.freq_khz[psd.freq_khz.length - 1];
-  const yMin = Math.min(...psd.power_db) - 2, yMax = Math.max(...psd.power_db) + 2;
-  drawPlotBox(ctx, w, h, box, xMin, xMax, yMin, yMax, 'Frequency (kHz)', 'PSD (dB)');
-
-  const spanX = Math.max(xMax - xMin, 1e-6), spanY = Math.max(yMax - yMin, 1e-6);
-  const toX = f => box.x + ((f - xMin) / spanX) * box.w;
-  const toY = p => box.y + box.h - ((p - yMin) / spanY) * box.h;
-
-  ctx.save();
-  ctx.beginPath(); ctx.rect(box.x, box.y, box.w, box.h); ctx.clip();
-
-  ctx.save();
-  ctx.setLineDash([5, 4]);
-  ctx.strokeStyle = '#6b7280'; ctx.lineWidth = 1.1;
-  ctx.beginPath();
-  ctx.moveTo(box.x, toY(psd.floor_db));
-  ctx.lineTo(box.x + box.w, toY(psd.floor_db));
-  ctx.stroke();
-  ctx.restore();
-
-  ctx.strokeStyle = '#b91c1c'; ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  psd.freq_khz.forEach((f, i) => {
-    const x = toX(f), y = toY(psd.power_db[i]);
-    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-  });
-  ctx.stroke();
-
-  ctx.fillStyle = '#0f766e';
-  psd.peak_freqs_khz.forEach((pf, i) => {
-    ctx.beginPath();
-    ctx.arc(toX(pf), toY(psd.peak_powers_db[i]), 3.8, 0, 2 * Math.PI);
-    ctx.fill();
-  });
-  ctx.restore();
-}
-
-function infernoLight(t) {
-  const x = Math.max(0, Math.min(1, t));
-  const r = Math.round(255 * Math.min(1, 0.15 + 1.15 * Math.pow(x, 0.85)));
-  const g = Math.round(255 * Math.pow(x, 1.55));
-  const b = Math.round(255 * Math.max(0.08, 0.45 * Math.sin(Math.PI * x * 0.85) + 0.15 * (1 - x)));
-  return `rgb(${r},${g},${b})`;
-}
-
-function drawStft(spec) {
-  const { ctx, w, h } = prepCanvas('cStft');
-  const box = { x: 54, y: 10, w: w - 66, h: h - 42 };
-  const xMin = spec.t_ms[0], xMax = spec.t_ms[spec.t_ms.length - 1];
-  const yMin = spec.freq_khz[0], yMax = spec.freq_khz[spec.freq_khz.length - 1];
-  drawPlotBox(ctx, w, h, box, xMin, xMax, yMin, yMax, 'Time (ms)', 'Freq (kHz)');
-
-  const Z = spec.db;
-  const rows = Z.length, cols = Z[0].length;
-  let zMin = Infinity, zMax = -Infinity;
-  for (let r = 0; r < rows; r++) {
-    for (let col = 0; col < cols; col++) {
-      if (Z[r][col] < zMin) zMin = Z[r][col];
-      if (Z[r][col] > zMax) zMax = Z[r][col];
-    }
-  }
-  const span = Math.max(zMax - zMin, 1.0);
-  const cw = box.w / cols, ch = box.h / rows;
-  for (let r = 0; r < rows; r++) {
-    for (let col = 0; col < cols; col++) {
-      ctx.fillStyle = infernoLight((Z[rows - 1 - r][col] - zMin) / span);
-      ctx.fillRect(box.x + col * cw, box.y + r * ch, Math.ceil(cw), Math.ceil(ch));
-    }
-  }
-  ctx.strokeStyle = '#9ca3af';
-  ctx.strokeRect(box.x, box.y, box.w, box.h);
-}
-
-function drawIq(iq) {
-  const { ctx, w, h } = prepCanvas('cIq');
-  const availW = w - 60, availH = h - 42;
-  const side = Math.min(availW, availH);
-  const box = {
-    x: 50 + (availW - side) / 2,
-    y: 10 + (availH - side) / 2,
-    w: side,
-    h: side,
-  };
-  const lim = Math.max(1.5, ...iq.re.map(Math.abs), ...iq.im.map(Math.abs)) * 1.08;
-  drawPlotBox(ctx, w, h, box, -lim, lim, -lim, lim, 'In-Phase (I)', 'Quadrature (Q)');
-
-  const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
-  ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(cx, box.y); ctx.lineTo(cx, box.y + box.h); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(box.x, cy); ctx.lineTo(box.x + box.w, cy); ctx.stroke();
-
-  ctx.fillStyle = 'rgba(29, 78, 216, 0.65)';
-  iq.re.forEach((rv, i) => {
-    const iv = iq.im[i];
-    const x = box.x + ((rv + lim) / (2 * lim)) * box.w;
-    const y = box.y + box.h - ((iv + lim) / (2 * lim)) * box.h;
-    ctx.beginPath();
-    ctx.arc(x, y, 2.0, 0, 2 * Math.PI);
-    ctx.fill();
-  });
-}
-
-function renderAllPlots(d) {
-  if (!d) return;
-  drawTime(d.waveform);
-  drawPsd(d.psd);
-  drawStft(d.spectrogram);
-  drawIq(d.iq_scatter);
-}
-
-async function runIteration() {
-  const err = document.getElementById('errMsg');
-  err.style.display = 'none';
-  const payload = {
-    mode,
-    host: document.getElementById('hostSel').value,
-    jammer: document.getElementById('jammerSel').value,
-    snr_db: parseFloat(document.getElementById('snrRange').value),
-    jsr_db: parseFloat(document.getElementById('jsrRange').value),
-    model: document.getElementById('modelSel').value,
-    port: document.getElementById('portSel').value,
-    baudrate: parseInt(document.getElementById('baudInp').value || '921600', 10)
-  };
-
-  try {
-    const res = await fetch('/api/analyze', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    const d = await res.json();
-    if (d.status !== 'ok') {
-      err.textContent = d.message || 'Analysis failed.';
-      err.style.display = 'block';
-      return;
-    }
-
-    lastData = d;
-    iterCount += 1;
-    document.getElementById('runMeta').textContent =
-      `Iteration #${iterCount} | ${d.mode === 'sim' ? `${d.host.toUpperCase()} | SNR ${d.snr_db} dB | JSR ${d.jsr_db} dB` : `ESP32 ${d.port}`}`;
-
-    const det = d.detection;
-    const detCard = document.getElementById('detCard');
-    detCard.className = 'kpi ' + (det.jammed ? 'alert-h1' : 'alert-h0');
-    const detVal = document.getElementById('detVal');
-    detVal.textContent = det.jammed ? 'H1: JAMMING DETECTED' : 'H0: CLEAN SIGNAL';
-    detVal.className = 'value ' + (det.jammed ? 'txt-bad' : 'txt-good');
-    document.getElementById('detSub').textContent =
-      `T_comp=${det.composite_score.toFixed(2)} (thr=${det.gamma_composite.toFixed(2)})`;
-
-    document.getElementById('dEnergy').textContent = `${det.energy_ratio.toFixed(2)}x`;
-    document.getElementById('dSpec').textContent = `${det.spectral_peak_db.toFixed(1)} dB`;
-    document.getElementById('dBurst').textContent = `${det.burst_ratio_db.toFixed(1)} dB`;
-    document.getElementById('dJb').textContent = det.jarque_bera.toFixed(1);
-
-    document.getElementById('anaVal').textContent = d.analytical_display;
-    document.getElementById('anaSub').textContent = d.true_display ? `True: ${d.true_display}` : 'Hardware Capture';
-
-    const topProb = (d.ml_probabilities[d.ml_prediction] || 0) * 100;
-    document.getElementById('mlVal').textContent = d.ml_display;
-    document.getElementById('mlSub').textContent = `Posterior: ${topProb.toFixed(1)}%`;
-
-    document.getElementById('berVal').textContent = d.ber === null ? 'N/A (HIL)' : d.ber.toFixed(4);
-    document.getElementById('berSub').textContent = d.ber === null ? 'Real ADC IQ' : `${(d.ber * 100).toFixed(2)}% bit error`;
-
-    renderAllPlots(d);
-
-    const probList = document.getElementById('probList');
-    probList.innerHTML = '';
-    d.class_names.forEach(cn => {
-      const p = (d.ml_probabilities[cn] || 0) * 100;
-      const isTop = cn === d.ml_prediction;
-      const row = document.createElement('div');
-      row.className = 'prob-row';
-      row.innerHTML = `<span>${d.class_display_names[cn]}</span>
-        <div class="bar-track"><div class="bar-fill ${isTop ? 'top' : ''}" style="width:${p.toFixed(1)}%"></div></div>
-        <span style="font-family:var(--mono); text-align:right;">${p.toFixed(1)}%</span>`;
-      probList.appendChild(row);
-    });
-
-    const traceList = document.getElementById('traceList');
-    traceList.innerHTML = '';
-    d.trace.forEach(line => {
-      const div = document.createElement('div');
-      div.className = 'trace-item';
-      div.textContent = line;
-      traceList.appendChild(div);
-    });
-
-    const ft = document.getElementById('featTable');
-    ft.innerHTML = '<tr><th>Feature</th><th style="text-align:right;padding-right:10px;">Value</th><th>Feature</th><th style="text-align:right;padding-right:10px;">Value</th><th>Feature</th><th style="text-align:right;padding-right:10px;">Value</th></tr>';
-    const order = d.feature_order;
-    for (let i = 0; i < order.length; i += 3) {
-      const f1 = order[i], f2 = order[i + 1], f3 = order[i + 2];
-      const tr = document.createElement('tr');
-      tr.innerHTML =
-        `<td>${f1}</td><td class="num">${d.features[f1]}</td>` +
-        (f2 ? `<td>${f2}</td><td class="num">${d.features[f2]}</td>` : '<td></td><td></td>') +
-        (f3 ? `<td>${f3}</td><td class="num">${d.features[f3]}</td>` : '<td></td><td></td>');
-      ft.appendChild(tr);
-    }
-  } catch (e) {
-    err.textContent = e.toString();
-    err.style.display = 'block';
-  }
-}
-
-window.addEventListener('resize', () => renderAllPlots(lastData));
-window.onload = runIteration;
-</script>
+  <script src="/static/app.js"></script>
 </body>
 </html>
