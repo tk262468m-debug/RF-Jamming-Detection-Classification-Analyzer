@@ -1,6 +1,6 @@
 # Detection and Classification of RF Jamming Using Signal Processing & Statistical Analysis
 
-A 5th-semester ECE Project-Based Learning (PBL) system that detects and classifies **8 RF signal states (Clean + 7 Jamming Techniques)** across **QPSK**, **OFDM**, and **DSSS** communication links—combining classical DSP, statistical hypothesis testing, higher-order cumulants, cyclostationary analysis, and optional **ESP32 Hardware-in-the-Loop (HIL)** acquisition.
+ System that detects and classifies **8 RF signal states (Clean + 7 Jamming Techniques)** across **QPSK**, **OFDM**, and **DSSS** communication links—combining classical DSP, statistical hypothesis testing, higher-order cumulants, cyclostationary analysis, and optional **ESP32 Hardware-in-the-Loop (HIL)** acquisition.
 
 ---
 
