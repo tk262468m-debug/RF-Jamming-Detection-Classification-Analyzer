@@ -1,4 +1,4 @@
-/* RF Jamming Analyzer — Google Material / Cloud Console Style Interactive Frontend */
+/* RF Jamming Analyzer — dashboard frontend */
 
 let mode = 'sim';
 let activePage = 'overview';
@@ -20,14 +20,8 @@ const hoverState = {};
 
 const TOUR_ORDER = ['clean', 'barrage', 'partial_band', 'single_tone', 'multi_tone', 'sweep', 'pulsed', 'modulated'];
 const CLASS_COLORS = {
-  clean: '#1a73e8',
-  barrage: '#d93025',
-  partial_band: '#e37400',
-  single_tone: '#1e8e3e',
-  multi_tone: '#9334e6',
-  sweep: '#0097a7',
-  pulsed: '#e52592',
-  modulated: '#3f51b5'
+  clean: '#3a4a9f', barrage: '#c42b2b', partial_band: '#c97a10', single_tone: '#18794e',
+  multi_tone: '#8250b8', sweep: '#0e7c86', pulsed: '#c0397a', modulated: '#6b7794'
 };
 
 const FEATURE_GROUPS = [
@@ -80,17 +74,10 @@ function isDark() {
 }
 
 function palette() {
-  const dark = isDark();
   return {
-    bg: dark ? '#11151f' : '#ffffff',
-    grid: dark ? '#232a39' : '#e8eaed',
-    axis: dark ? '#3b4459' : '#bdc1c6',
-    text: dark ? '#e8eaed' : '#202124',
-    muted: dark ? '#9aa0a6' : '#5f6368',
-    blue: dark ? '#8ab4f8' : '#1a73e8',
-    orange: dark ? '#fdd663' : '#e37400',
-    red: dark ? '#f28b82' : '#d93025',
-    green: dark ? '#81c995' : '#1e8e3e'
+    bg: cssVar('--surface'), grid: cssVar('--chart-grid'), axis: cssVar('--chart-axis'),
+    text: cssVar('--ink'), muted: cssVar('--subtle'), blue: cssVar('--primary'),
+    orange: cssVar('--warn'), red: cssVar('--bad'), green: cssVar('--good')
   };
 }
 
@@ -109,12 +96,13 @@ function setLoading(busy) {
   const sp = document.getElementById('loadSpinner');
   const pill = document.getElementById('sysStatePill');
   sp.classList.toggle('active', busy);
+  document.body.classList.toggle('is-loading', busy);
   if (busy) {
     pill.className = 'status-pill warning';
-    pill.textContent = 'Processing...';
+    pill.textContent = 'Processing…';
   } else {
     pill.className = 'status-pill ready';
-    pill.textContent = 'System Ready';
+    pill.textContent = 'System ready';
   }
 }
 
@@ -124,8 +112,13 @@ function navigate(page, btn) {
   document.querySelectorAll('.page-view').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('page-' + page).classList.add('active');
-  if (btn) btn.classList.add('active');
+  const navBtn = btn || document.querySelector(`.nav-item[data-page="${page}"]`);
+  if (navBtn) {
+    navBtn.classList.add('active');
+    document.getElementById('crumbPage').textContent = navBtn.querySelector('.nav-label').textContent;
+  }
   document.getElementById('navDrawer').classList.remove('open');
+  window.scrollTo(0, 0);
 
   if (page === 'features' && !featureSpaceData) loadFeatureSpace();
   if ((page === 'classification' || page === 'performance') && !reportData) loadReportData();
@@ -138,16 +131,15 @@ function navigate(page, btn) {
 }
 
 function navigateById(page) {
-  const items = Array.from(document.querySelectorAll('.nav-item'));
-  const target = items.find(b => b.getAttribute('onclick')?.includes(`'${page}'`));
-  navigate(page, target || null);
+  navigate(page, null);
 }
 
 function toggleTheme() {
   const html = document.documentElement;
   const next = isDark() ? 'light' : 'dark';
   html.setAttribute('data-theme', next);
-  document.getElementById('themeBtn').textContent = next === 'dark' ? 'Light Mode' : 'Dark Mode';
+  document.getElementById('themeBtn').textContent = next === 'dark' ? 'Light mode' : 'Dark mode';
+  savePref('theme', next);
   renderActivePageVisuals();
 }
 
@@ -228,7 +220,7 @@ function stopTimers(resetUi) {
     document.getElementById('btnResume').disabled = true;
     const tb = document.getElementById('tourBtn');
     tb.classList.remove('btn-active');
-    tb.textContent = 'Auto-Cycle';
+    tb.textContent = 'Auto-cycle';
   }
 }
 
@@ -238,12 +230,12 @@ function toggleTour() {
     clearInterval(tourTimer);
     tourTimer = null;
     btn.classList.remove('btn-active');
-    btn.textContent = 'Auto-Cycle';
+    btn.textContent = 'Auto-cycle';
   } else {
     stopTimers(true);
     if (mode !== 'sim') switchToSimMode(false);
     btn.classList.add('btn-active');
-    btn.textContent = 'Stop Cycle';
+    btn.textContent = 'Stop cycle';
     const step = () => {
       const jam = TOUR_ORDER[tourIdx % TOUR_ORDER.length];
       tourIdx += 1;
@@ -256,13 +248,14 @@ function toggleTour() {
 }
 
 function exportSnapshot() {
-  if (!lastData) return;
+  if (!lastData) { toast('Nothing to export yet. Analyze a frame first.', 'warn'); return; }
   const blob = new Blob([JSON.stringify(lastData, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `rf_analysis_${lastData.analytical_prediction}_${iterCount}.json`;
   a.click();
   URL.revokeObjectURL(a.href);
+  toast(`Exported ${a.download}`);
 }
 
 /* ---------------- HARDWARE INTERFACE (ESP32 HIL) ---------------- */
@@ -273,8 +266,9 @@ function updateSourceIndicators() {
     const port = document.getElementById('portSel').value || 'Serial';
     srcPill.className = 'status-pill hil';
     srcPill.textContent = `ESP32 HIL (${port})`;
-    hwPill.className = 'status-pill ready';
-    hwPill.textContent = `Connected (${port})`;
+    const live = lastData && lastData.mode === 'esp32';
+    hwPill.className = 'status-pill ' + (live ? 'ready' : 'warning');
+    hwPill.textContent = live ? `Connected (${lastData.port})` : 'Waiting for ESP32 frame';
   } else {
     srcPill.className = 'status-pill';
     srcPill.textContent = 'Simulated (1 MHz)';
@@ -283,7 +277,7 @@ function updateSourceIndicators() {
   }
 }
 
-async function refreshPorts() {
+async function refreshPorts(announce = false) {
   try {
     const res = await fetch('/api/status');
     const data = await res.json();
@@ -301,7 +295,10 @@ async function refreshPorts() {
         sel.appendChild(o);
       });
     }
-  } catch (_) {}
+    if (announce) toast(data.serial_ports.length ? `Found ${data.serial_ports.length} serial port(s)` : 'No COM ports detected', data.serial_ports.length ? 'good' : 'warn');
+  } catch (_) {
+    toast('Could not list serial ports. Is the server running?', 'bad');
+  }
 }
 
 function captureEspOnce() {
@@ -441,7 +438,7 @@ function drawTimeCanvas(canvasId, metaKey, d, showClean = true, showBlocks = fal
     const bw = box.w / bp.length;
     bp.forEach((val, idx) => {
       const bh = (val / maxBp) * box.h * 0.85;
-      ctx.fillStyle = val > d.diagnostics.block_threshold ? 'rgba(217, 48, 37, 0.18)' : 'rgba(26, 115, 232, 0.08)';
+      ctx.fillStyle = val > d.diagnostics.block_threshold ? 'rgba(196, 43, 43, 0.18)' : 'rgba(58, 74, 159, 0.08)';
       ctx.fillRect(box.x + idx * bw, box.y + box.h - bh, Math.max(1, bw - 1), bh);
     });
   }
@@ -515,6 +512,14 @@ function drawPsdCanvas(canvasId, metaKey, d, showClean = true) {
   ctx.restore();
 }
 
+/* Same colour stops as the 3D surface, so both spectrum views read alike. */
+const HEAT_STOPS = [[0, 236, 237, 248], [0.3, 58, 74, 159], [0.65, 201, 122, 16], [1, 196, 43, 43]];
+function heatColor(t) {
+  const i = Math.max(1, HEAT_STOPS.findIndex(s => s[0] >= t));
+  const a = HEAT_STOPS[i - 1], b = HEAT_STOPS[i], k = (t - a[0]) / (b[0] - a[0]);
+  return `rgb(${[1, 2, 3].map(j => Math.round(a[j] + (b[j] - a[j]) * k)).join(',')})`;
+}
+
 function drawStft2DCanvas(canvasId, metaKey, d) {
   const p = prepCanvas(canvasId);
   if (!p || !d) return;
@@ -529,13 +534,11 @@ function drawStft2DCanvas(canvasId, metaKey, d) {
   let zMin = Infinity, zMax = -Infinity;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { if (Z[r][c] < zMin) zMin = Z[r][c]; if (Z[r][c] > zMax) zMax = Z[r][c]; }
   plotMeta[metaKey] = { box, xMin, xMax, yMin, yMax, spec, draw: () => drawStft2DCanvas(canvasId, metaKey, d) };
+  zMin = Math.max(zMin, zMax - 45); // hide deep nulls so the signal stands out
   const span = Math.max(zMax - zMin, 1.0), cw = box.w / cols, ch = box.h / rows;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const t = Math.max(0, Math.min(1, (Z[rows - 1 - r][c] - zMin) / span));
-    const rr = Math.round(26 + 215 * Math.pow(t, 1.2));
-    const gg = Math.round(40 + 170 * Math.sin(Math.PI * t * 0.85));
-    const bb = Math.round(120 + 115 * (1 - t));
-    ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+    ctx.fillStyle = heatColor(t);
     ctx.fillRect(box.x + c * cw, box.y + r * ch, Math.ceil(cw), Math.ceil(ch));
   }
   ctx.strokeStyle = pal.axis; ctx.strokeRect(box.x, box.y, box.w, box.h);
@@ -573,7 +576,7 @@ function renderHero3D(d) {
     traces.push({
       type: 'surface', name: 'Observed RF Spectrum',
       x: spec.t_ms, y: spec.freq_khz, z: spec.db,
-      colorscale: [[0, '#e8f0fe'], [0.3, '#1a73e8'], [0.65, '#f29900'], [1.0, '#d93025']],
+      colorscale: [[0, '#ecedf8'], [0.3, '#3a4a9f'], [0.65, '#c97a10'], [1.0, '#c42b2b']],
       colorbar: { title: { text: 'Power (dB)', font: { color: pal.muted, size: 10 } }, tickfont: { color: pal.muted, size: 9.5 }, len: 0.75, thickness: 12 },
       hovertemplate: 'Time: %{x:.2f} ms<br>Freq: %{y:.1f} kHz<br>Power: %{z:.1f} dB<extra></extra>'
     });
@@ -593,7 +596,7 @@ function renderHero3D(d) {
     traces.push({
       type: 'surface', name: 'Clean Baseline',
       x: spec.t_ms, y: spec.freq_khz, z: d.clean_baseline.spec_db,
-      showscale: false, opacity: 0.32, colorscale: [[0, '#1a73e8'], [1, '#1a73e8']]
+      showscale: false, opacity: 0.32, colorscale: [[0, '#3a4a9f'], [1, '#3a4a9f']]
     });
   }
 
@@ -683,13 +686,17 @@ function renderOverviewPage(d) {
   const det = d.detection;
   const tier = d.status_tier || (det.jammed ? 'jammed' : 'clean');
   const detCard = document.getElementById('ovDetCard');
-  detCard.className = 'metric-card ' + (tier === 'clean' ? 'blue' : (tier === 'warning' ? 'orange' : 'red'));
-  document.getElementById('ovDetVal').textContent = det.jammed ? 'Jammed (H1)' : 'Clean (H0)';
+  detCard.className = 'metric-card kpi-primary ' + (tier === 'clean' ? 'green' : (tier === 'warning' ? 'orange' : 'red'));
+  document.getElementById('ovDetVal').textContent = det.jammed ? 'Jamming detected' : 'Clean';
   document.getElementById('ovDetVal').className = 'metric-val ' + (tier === 'clean' ? 'txt-blue' : (tier === 'warning' ? 'txt-orange' : 'txt-red'));
-  document.getElementById('ovDetSub').textContent = `Score: ${det.composite_score.toFixed(2)} (Thr ${det.gamma_composite.toFixed(2)})`;
+  document.getElementById('ovDetSub').textContent = `${det.jammed ? 'H1' : 'H0'} · score ${det.composite_score.toFixed(2)}, threshold ${det.gamma_composite.toFixed(2)}`;
 
   document.getElementById('ovHostVal').textContent = d.mode === 'sim' ? d.host.toUpperCase() : 'ESP32 ADC';
-  document.getElementById('ovHostSub').textContent = d.ber === null ? `${d.num_samples} real samples` : `BER: ${(d.ber * 100).toFixed(2)}%`;
+  document.getElementById('ovHostSub').textContent = `${d.num_samples} samples · ${d.duration_ms} ms`;
+  document.getElementById('ovBerVal').textContent = d.ber === null ? 'N/A' : `${(d.ber * 100).toFixed(2)}%`;
+  document.getElementById('ovBerSub').textContent = d.ber === null ? 'Not available for live capture' : 'Simulated link';
+  document.getElementById('ovConfVal').textContent = `${((d.ml_probabilities[d.ml_prediction] || 0) * 100).toFixed(1)}%`;
+  document.getElementById('ovConfSub').textContent = document.getElementById('modelSel').selectedOptions[0].textContent;
 
   document.getElementById('ovJamVal').textContent = d.true_display || d.ml_display;
   document.getElementById('ovJamSub').textContent = d.mode === 'sim' ? 'Selected Signal' : 'Live RF Capture';
@@ -698,11 +705,12 @@ function renderOverviewPage(d) {
   document.getElementById('ovSnrSub').textContent = `Floor: ${d.noise_floor_db.toFixed(1)} dB`;
 
   document.getElementById('ovClsVal').textContent = d.ml_display;
-  document.getElementById('ovClsSub').textContent = `Tree: ${d.analytical_display}`;
+  document.getElementById('ovClsSub').textContent = `Rule-based: ${d.analytical_display}`;
 
   document.getElementById('ovTimeVal').textContent = `${d.timings_ms.total_ms || 0} ms`;
   document.getElementById('ovTimeSub').textContent = `DSP ${d.timings_ms.dsp_ms || 0} · ML ${d.timings_ms.ml_ms || 0} ms`;
 
+  drawStft2DCanvas('cOvStft', 'cOvStft', d);
   drawPsdCanvas('cOvPsd', 'cOvPsd', d, true);
   drawTimeCanvas('cOvTime', 'cOvTime', d, true, false);
 }
@@ -746,7 +754,7 @@ function renderSpectrumPage(d) {
   document.getElementById('spDetBars').innerHTML = bars.map(([lbl, val, raw]) => {
     const pct = Math.min(100, Math.max(0, (val / Math.max(thr * 2, 6)) * 100));
     const cls = val > thr ? 'bad' : '';
-    return `<div class="prob-row" style="grid-template-columns:185px 1fr 78px;">
+    return `<div class="prob-row" style="grid-template-columns:170px 1fr 112px;">
       <span>${lbl}</span>
       <div class="bar-track"><div class="bar-fill ${cls}" style="width:${pct.toFixed(1)}%"></div></div>
       <span style="font-family:var(--mono); text-align:right;">${val.toFixed(2)} (${raw})</span>
@@ -759,8 +767,14 @@ function renderSpectrumPage(d) {
 
 /* ---------------- FEATURE EXTRACTION PAGE ---------------- */
 async function loadFeatureSpace() {
-  const res = await fetch('/api/feature-space');
-  featureSpaceData = await res.json();
+  try {
+    const res = await fetch('/api/feature-space');
+    if (!res.ok) throw new Error(res.status);
+    featureSpaceData = await res.json();
+  } catch (_) {
+    notify('Could not load the feature-space reference data.', 'bad');
+    return;
+  }
   if (activePage === 'features' && lastData) renderFeaturesPage(lastData);
 }
 
@@ -785,19 +799,19 @@ function renderFeaturesPage(d) {
       type: 'scatterpolar', r: [...rLive, rLive[0]], theta: [...labels, labels[0]],
       fill: 'toself', name: `Live (${d.ml_display})`,
       line: { color: d.detection.jammed ? pal.red : pal.blue, width: 2.2 },
-      fillcolor: d.detection.jammed ? 'rgba(217, 48, 37, 0.16)' : 'rgba(26, 115, 232, 0.16)'
+      fillcolor: d.detection.jammed ? 'rgba(196, 43, 43, 0.16)' : 'rgba(58, 74, 159, 0.16)'
     }];
     if (featureSpaceData && featureSpaceData.h0_radar_norm) {
       const rH0 = featureSpaceData.h0_radar_norm;
       traces.push({
         type: 'scatterpolar', r: [...rH0, rH0[0]], theta: [...labels, labels[0]],
         fill: 'toself', name: 'Clean H0',
-        line: { color: pal.blue, width: 1.8, dash: 'dot' }, fillcolor: 'rgba(26, 115, 232, 0.08)'
+        line: { color: pal.blue, width: 1.8, dash: 'dot' }, fillcolor: 'rgba(58, 74, 159, 0.08)'
       });
     }
     Plotly.react('radarPlot', traces, {
-      paper_bgcolor: 'rgba(0,0,0,0)', margin: { l: 48, r: 48, t: 28, b: 24 },
-      legend: { orientation: 'h', x: 0.01, y: 1.09, font: { color: pal.muted, size: 10.5 } },
+      paper_bgcolor: 'rgba(0,0,0,0)', margin: { l: 72, r: 72, t: 24, b: 48 },
+      legend: { orientation: 'h', x: 0, y: -0.12, font: { color: pal.muted, size: 10.5 } },
       polar: {
         bgcolor: pal.bg,
         radialaxis: { visible: true, range: [0, 1], gridcolor: pal.grid, tickfont: { color: pal.muted, size: 9 } },
@@ -918,7 +932,7 @@ function renderClassificationPage(d) {
   const order = ['clean', 'pulsed', 'sweep', 'multi_tone', 'single_tone', 'barrage', 'modulated', 'partial_band'];
   const hitIdx = order.indexOf(pred);
   const nodes = [
-    { id: 'clean', title: 'Gate 1: Clean vs. Jammed (H0 / H1)', cond: `Composite score ${det.composite_score.toFixed(2)} <= ${det.gamma_composite.toFixed(2)}` },
+    { id: 'clean', title: 'Gate 1: Clean vs. Jammed (H0 / H1)', cond: `Composite score ${det.composite_score.toFixed(2)} ${det.jammed ? '>' : '<='} ${det.gamma_composite.toFixed(2)}` },
     { id: 'pulsed', title: 'Rule 2: Temporal Burstiness (Pulsed)', cond: `Burst ratio ${f.block_peak_to_median_db.toFixed(1)} dB > 6.5 & kurtosis ${f.excess_kurtosis.toFixed(2)}` },
     { id: 'sweep', title: 'Rule 3: STFT Chirp Tracking (Sweep)', cond: `STFT flatness ${f.sfm_stft_mean.toFixed(2)} < 0.15 & consistency ${f.sweep_consistency.toFixed(2)} >= 0.65` },
     { id: 'multi_tone', title: 'Rule 4a: Discrete Comb Peaks (Multi-Tone)', cond: `CFAR peaks ${f.cfar_peak_count.toFixed(0)} >= 2 & OBW ${f.occupied_bw_ratio.toFixed(2)} < 0.13` },
@@ -980,8 +994,15 @@ function renderClassificationPage(d) {
 
 /* ---------------- REPORT, CONFUSION MATRIX & PERFORMANCE ---------------- */
 async function loadReportData() {
-  const res = await fetch('/api/report-data');
-  reportData = await res.json();
+  try {
+    const res = await fetch('/api/report-data');
+    if (!res.ok) throw new Error(res.status);
+    reportData = await res.json();
+  } catch (_) {
+    document.getElementById('figGrid').innerHTML = '<div class="empty-state">Could not load benchmark results. Reload the page to try again.</div>';
+    notify('Could not load benchmark results.', 'bad');
+    return;
+  }
   if (activePage === 'classification') renderModelMetrics();
   if (activePage === 'performance') renderPerformancePage();
 }
@@ -1041,14 +1062,16 @@ function renderPerformancePage() {
       <img src="${f.url}" alt="${f.title}" loading="lazy" />
       <div class="fig-meta"><h4>${f.title}</h4><p>${f.caption}</p></div>
     </div>
-  `).join('');
+  `).join('') || '<div class="empty-state">No figures found. Run python main.py benchmark to create them.</div>';
 }
 
 async function compareHosts() {
   const card = document.getElementById('hostCmpCard');
   card.style.display = 'block';
   const out = document.getElementById('hostCmpOut');
-  out.textContent = 'Running QPSK, OFDM, and DSSS comparison...';
+  out.textContent = 'Running QPSK, OFDM, and DSSS comparison…';
+  let d;
+  try {
   const res = await fetch('/api/compare-hosts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1060,7 +1083,8 @@ async function compareHosts() {
       model: document.getElementById('modelSel').value
     })
   });
-  const d = await res.json();
+  d = await res.json();
+  } catch (_) { out.textContent = 'Comparison failed. Check that the server is running.'; return; }
   if (d.status !== 'ok') { out.textContent = d.message || 'Comparison failed.'; return; }
   document.getElementById('hostCmpSub').textContent = `${d.jammer} · SNR ${d.snr_db} dB · JSR ${d.jsr_db} dB`;
   const maxBer = Math.max(0.05, ...d.hosts.map(h => h.ber));
@@ -1074,8 +1098,24 @@ async function compareHosts() {
   }).join('');
 }
 
+function drawEmptyCanvas(id, message) {
+  const p = prepCanvas(id);
+  if (!p) return;
+  delete plotMeta[id];
+  p.ctx.clearRect(0, 0, p.w, p.h);
+  p.ctx.fillStyle = palette().muted;
+  p.ctx.font = '12px sans-serif';
+  p.ctx.textAlign = 'center';
+  p.ctx.fillText(message, p.w / 2, p.h / 2);
+}
+
 function renderHardwarePage(d) {
   if (!d) return;
+  if (d.mode !== 'esp32') {
+    drawEmptyCanvas('cHwTime', 'No ESP32 capture yet');
+    drawEmptyCanvas('cHwPsd', 'No ESP32 capture yet');
+    return;
+  }
   drawTimeCanvas('cHwTime', 'cHwTime', d, false, false);
   drawPsdCanvas('cHwPsd', 'cHwPsd', d, false);
   if (d.mode === 'esp32') {
@@ -1113,7 +1153,7 @@ function recordHistory(d) {
       <td>${r.host}</td>
       <td>${r.trueLbl}</td>
       <td>${r.snrJsr}</td>
-      <td class="${r.tier === 'clean' ? 'txt-blue' : (r.tier === 'warning' ? 'txt-orange' : 'txt-red')}"><strong>${r.det}</strong></td>
+      <td><span class="tag ${r.tier}">${r.det}</span></td>
       <td>${r.ana}</td>
       <td><strong>${r.ml}</strong></td>
       <td class="num">${r.ber}</td>
@@ -1124,7 +1164,7 @@ function recordHistory(d) {
 
 function clearHistory() {
   historyRows.length = 0;
-  document.getElementById('historyBody').innerHTML = '';
+  document.getElementById('historyBody').innerHTML = '<tr><td colspan="10" class="empty-state">History cleared. New analyses will appear here.</td></tr>';
 }
 
 function renderActivePageVisuals() {
@@ -1188,19 +1228,20 @@ async function runIteration() {
     });
     const d = await res.json();
     if (d.status !== 'ok') {
-      errBanner.textContent = d.message || 'Unable to analyze frame.';
-      errBanner.style.display = 'block';
+      showError(d.message || 'Unable to analyze frame.');
       setLoading(false);
       return;
     }
 
     lastData = d;
     iterCount += 1;
+    updateSourceIndicators();
 
     const tier = d.status_tier || (d.detection.jammed ? 'jammed' : 'clean');
     const detPill = document.getElementById('detPill');
     detPill.className = 'status-pill ' + tier;
-    detPill.textContent = tier === 'clean' ? 'Clean Signal (H₀)' : (tier === 'warning' ? 'Interference Warning' : 'Jamming Detected (H₁)');
+    detPill.textContent = tier === 'clean' ? 'Clean signal' : (tier === 'warning' ? 'Interference warning' : 'Jamming detected');
+    reportTier(tier, d);
 
     document.getElementById('sbHost').textContent = d.mode === 'sim' ? d.host.toUpperCase() : 'ESP32';
     document.getElementById('sbTrue').textContent = d.true_display || 'ADC Capture';
@@ -1211,8 +1252,7 @@ async function runIteration() {
     renderActivePageVisuals();
     renderMathIn(document.getElementById('page-' + activePage));
   } catch (_) {
-    errBanner.textContent = 'Connection error: Please verify the local Python server (python main.py demo) is running.';
-    errBanner.style.display = 'block';
+    showError('Connection error: check that the local server (python main.py demo) is running.');
   } finally {
     setLoading(false);
   }
@@ -1229,6 +1269,13 @@ window.addEventListener('DOMContentLoaded', () => {
     return `f=${m.psd.freq_khz[idx].toFixed(1)} kHz | PSD=${m.psd.power_db[idx].toFixed(1)} dB`;
   };
   attachHover('cOvTime', 'tipOvTime', timeTip);
+  const stftTip = (m, tx, ty) => {
+    const cols = m.spec.t_ms.length, rows = m.spec.freq_khz.length;
+    const col = Math.min(cols - 1, Math.max(0, Math.floor(tx * cols)));
+    const row = Math.min(rows - 1, Math.max(0, Math.floor(ty * rows)));
+    return `t=${m.spec.t_ms[col].toFixed(2)} ms | f=${m.spec.freq_khz[row].toFixed(0)} kHz | ${m.spec.db[row][col].toFixed(1)} dB`;
+  };
+  attachHover('cOvStft', 'tipOvStft', stftTip);
   attachHover('cSimTime', 'tipSimTime', timeTip);
   attachHover('cSpTime', 'tipSpTime', timeTip);
   attachHover('cHwTime', 'tipHwTime', timeTip);
@@ -1236,12 +1283,7 @@ window.addEventListener('DOMContentLoaded', () => {
   attachHover('cSimPsd', 'tipSimPsd', psdTip);
   attachHover('cSpPsd', 'tipSpPsd', psdTip);
   attachHover('cHwPsd', 'tipHwPsd', psdTip);
-  attachHover('cSpStft', 'tipSpStft', (m, tx, ty) => {
-    const cols = m.spec.t_ms.length, rows = m.spec.freq_khz.length;
-    const col = Math.min(cols - 1, Math.max(0, Math.floor(tx * cols)));
-    const row = Math.min(rows - 1, Math.max(0, Math.floor(ty * rows)));
-    return `t=${m.spec.t_ms[col].toFixed(2)} ms | f=${m.spec.freq_khz[row].toFixed(0)} kHz | ${m.spec.db[row][col].toFixed(1)} dB`;
-  });
+  attachHover('cSpStft', 'tipSpStft', stftTip);
   attachHover('cCyclic', 'tipCyclic', (m, tx) => {
     const idx = Math.min(m.cy.alpha_khz.length - 1, Math.max(0, Math.round(tx * (m.cy.alpha_khz.length - 1))));
     return `α=${m.cy.alpha_khz[idx].toFixed(1)} kHz | |F{r²}|=${m.cy.sq_norm[idx].toFixed(1)}×`;
